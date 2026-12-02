@@ -1,0 +1,126 @@
+"""Run the blocking SDK connection manager separately from the admin HTTP server."""
+import asyncio
+from collections import OrderedDict
+import hashlib
+import json
+import logging
+import os
+import time
+from uuid import uuid4
+
+import dingtalk_stream as sdk
+from dingtalk_stream.card_replier import AICardReplier
+import httpx
+
+from app.config import Config
+
+
+class Handler(sdk.ChatbotHandler):
+    def __init__(self, api: httpx.AsyncClient, cfg: Config):
+        super().__init__()
+        self.api, self.cfg = api, cfg
+        self.active = set()
+        self.sent = OrderedDict()
+        self.tasks = set()
+
+    async def process(self, callback):
+        msg = sdk.ChatbotMessage.from_dict(callback.data)
+        identity = msg.message_id or callback.headers.message_id
+        req = hashlib.sha256(identity.encode()).hexdigest()[:28]
+        if req not in self.active and req not in self.sent:
+            self.active.add(req)
+            task = asyncio.create_task(self.deliver(msg, req))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+        return sdk.AckMessage.STATUS_OK, "OK"
+
+    async def deliver(self, msg, req: str):
+        card = AICardReplier(self.dingtalk_client, msg)
+        key = self.cfg.card_key
+        instance = ""
+        text = "服务暂时无法连接，请稍后再试。"
+        try:
+            if self.cfg.template:
+                try:
+                    instance = await asyncio.wait_for(card.async_start(self.cfg.template, {key: "正在查询…"}), 6)
+                except Exception:
+                    instance = ""
+            question = (msg.text.content or "").strip() if msg.text else ""
+            if question:
+                payload = {"id":req, "user":msg.sender_staff_id or msg.sender_id, "room":msg.conversation_id, "question":question}
+                last = 0.0
+                async with self.api.stream("POST", "/internal/turn", json=payload) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        event = json.loads(line)
+                        if event["done"]:
+                            text = event["text"]
+                        elif instance and time.monotonic() - last >= .55:
+                            try:
+                                await self.update(instance, event["text"], False)
+                                last = time.monotonic()
+                            except httpx.HTTPError:
+                                instance = ""
+            else:
+                text = "请发送文字问题，小苏可以查询公司制度、员工、考勤和订单。"
+        except Exception:
+            logging.getLogger("xiaosu").warning("backend unavailable request=%s", req)
+        try:
+            if instance:
+                try:
+                    await self.update(instance, text, True)
+                    await asyncio.wait_for(card.async_finish(instance, {key:text}), 5)
+                except Exception:
+                    instance = ""
+            if not instance:
+                payload = {"msgtype":"markdown", "markdown":{"title":"小苏", "text":text}}
+                async with httpx.AsyncClient(timeout=8) as remote:
+                    reply = await remote.post(msg.session_webhook, json=payload)
+                    reply.raise_for_status()
+                    if reply.json().get("errcode", 0) != 0:
+                        raise RuntimeError("markdown delivery failed")
+            self.sent[req] = True
+            if len(self.sent) > 2048:
+                self.sent.popitem(last=False)
+        except Exception:
+            logging.getLogger("xiaosu").error("reply delivery failed request=%s", req)
+        finally:
+            self.active.discard(req)
+
+    async def update(self, instance: str, text: str, finished: bool):
+        # SDK streaming() swallows HTTP errors; inspect the response so Markdown fallback can run.
+        token = await asyncio.to_thread(self.dingtalk_client.get_access_token)
+        async with httpx.AsyncClient(timeout=5) as remote:
+            resp = await remote.put("https://api.dingtalk.com/v1.0/card/streaming",
+                                    headers={"x-acs-dingtalk-access-token":token},
+                                    json={"outTrackId":instance, "guid":uuid4().hex, "key":self.cfg.card_key,
+                                          "content":text, "isFull":True, "isFinalize":finished, "isError":False})
+            resp.raise_for_status()
+
+
+async def run():
+    cfg = Config.load()
+    logging.basicConfig(filename=cfg.root / "logs/im.log", level=logging.INFO)
+    # The SDK's connection info log may include a temporary gateway ticket.
+    quiet = logging.getLogger("xiaosu.sdk")
+    quiet.disabled = True
+    client = sdk.DingTalkStreamClient(sdk.Credential(cfg.client_id, cfg.secret), logger=quiet)
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{cfg.port}", trust_env=False,
+                                 headers={"X-Internal-Key":os.environ["XIAOSU_INTERNAL_KEY"]}, timeout=70) as api:
+        handler = Handler(api, cfg)
+        client.register_callback_handler(sdk.ChatbotMessage.TOPIC, handler)
+
+        async def heartbeat():
+            while True:
+                try:
+                    ws = client.websocket
+                    connected = bool(ws and getattr(getattr(ws, "state", None), "name", "") == "OPEN")
+                    await api.post("/internal/status", json={"connected":connected})
+                except httpx.HTTPError:
+                    pass
+                await asyncio.sleep(4)
+        await asyncio.gather(client.start(), heartbeat())
+
+
+if __name__ == "__main__":
+    asyncio.run(run())
