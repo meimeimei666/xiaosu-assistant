@@ -12,6 +12,8 @@ from pypdf import PdfReader
 from app.db import Database
 
 STOP = set("公司 员工 我 我们 的 有 是 吗 每年 怎么 什么 哪些 多少 几天 请问 可以 需要 一共 一下 一 在 了 和 天 年 个 谁 要".split())
+for term in ("年假", "工龄", "报销", "调休", "入职"):
+    jieba.add_word(term, freq=100000)
 
 
 def words(text: str) -> list[str]:
@@ -57,6 +59,12 @@ def parse(name: str, raw: bytes) -> list[Segment]:
 class Library:
     def __init__(self, db: Database):
         self.db = db
+        if db.setting("tokenizer", "") != "hr-v1":
+            with db.connect() as conn:
+                for row in conn.execute("SELECT id,section,body FROM chunks").fetchall():
+                    conn.execute("UPDATE chunks SET tokens=? WHERE id=?",
+                                 (" ".join(words(row["section"]+" "+row["body"])), row["id"]))
+                conn.execute("INSERT OR REPLACE INTO settings VALUES ('tokenizer','hr-v1')")
 
     def put(self, name: str, raw: bytes) -> str:
         name = Path(name.replace("\\", "/")).name.strip()
@@ -113,7 +121,8 @@ class Library:
         for doc, bag in zip(docs, bags):
             length = 1.2 * (.25 + .75 * bag.total()/avg_len)
             score = sum(w * bag[t] * 2.2 / (bag[t] + length) for t, w in weights.items())
-            if score >= 1.1:
+            exact_topic = any(len(t) >= 2 and t in bag for t in terms)
+            if exact_topic and (score >= 1.1 or (len(bags) <= 3 and score > 0)):
                 hits.append((score, doc))
         hits.sort(key=lambda hit: hit[0], reverse=True)
         return [doc for score, doc in hits[:3] if score >= hits[0][0] * .55]
