@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% block title %}知识库{% endblock %}
+{% block content %}<div class="heading"><div><h1>知识库</h1><p>维护小苏回答员工问题时引用的公司文档。</p></div></div>
+<div class="metrics"><div>文档总数<strong>{{total}}</strong></div><div>生效文档<strong>{{indexed}}</strong></div><div>可引用段落<strong>{{chunks}}</strong></div></div>
+<section class="upload"><div class="fileicon" aria-hidden="true">↑</div><div><h2>上传文档</h2><p>Markdown、TXT 或文本 PDF，每份最大 8 MB。同名上传可更新制度。</p></div>
+<form action="/docs/upload" method="post" enctype="multipart/form-data"><label class="choose">选择文件<input required type="file" name="file" aria-label="选择文件" accept=".md,.txt,.pdf" onchange="this.form.requestSubmit()"></label><noscript><button>上传</button></noscript></form></section>
+<section class="panel"><header><h2>文档列表</h2><form role="search"><input type="search" aria-label="搜索文档" name="q" value="{{q}}" placeholder="搜索文档名称"><button class="plain">搜索</button></form></header>
+<div class="scroll"><table><thead><tr><th>文档名称</th><th>索引状态</th><th>段落</th><th>更新时间（北京）</th><th>操作</th></tr></thead><tbody>
+{% for d in docs %}<tr><td><div class="filecell"><i>{{d.name.rsplit('.',1)[-1]|upper}}</i><b>{{d.name}}</b></div></td><td><span class="pill {{d.status}}">{{status[d.status]}}</span>{% if d.error %}<small>{{d.error}}{% if d.revision %} · 旧版仍生效{% endif %}</small>{% endif %}</td><td>{{d.n}}</td><td>{{d.updated|beijing}}</td><td class="actions">{% if d.first %}<a href="/source/{{d.first}}#p-{{d.first}}">预览</a>{% endif %}<form action="/docs/{{d.id}}/delete" method="post" onsubmit="return confirm('删除该文档？原文引用也将失效。')"><button class="link">删除</button></form></td></tr>
+{% else %}<tr><td colspan="5" class="empty">没有找到文档</td></tr>{% endfor %}</tbody></table></div></section>{% endblock %}

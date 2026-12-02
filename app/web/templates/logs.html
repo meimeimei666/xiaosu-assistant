@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block title %}对话日志{% endblock %}{% block content %}
+<div class="heading"><div><h1>对话日志</h1><p>查看员工提问、工具调用和回答依据。</p></div></div>
+<section class="panel"><header><h2>提问记录</h2><form><select aria-label="回答状态" name="outcome"><option value="">全部状态</option>{% for s in ['answered','unanswered','clarify','error','running'] %}<option value="{{s}}" {{'selected' if s==outcome}}>{{status[s]}}</option>{% endfor %}</select><button class="plain">筛选</button></form></header>
+<div class="scroll"><table><thead><tr><th>提问</th><th>员工</th><th>状态</th><th>Token</th><th>时间（北京）</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="?outcome={{outcome}}&p={{p}}&selected={{r.id|urlencode}}#detail">{{r.question}}</a></td><td>{{r.user}}</td><td><span class="pill {{r.outcome}}">{{status[r.outcome]}}</span></td><td>{{r.tokens if r.tokens is not none else '未报告'}}</td><td>{{r.created|beijing}}</td></tr>
+{% else %}<tr><td colspan="5" class="empty">暂无符合条件的对话</td></tr>{% endfor %}</tbody></table></div>{% if p>1 or more %}<footer>{% if p>1 %}<a href="?outcome={{outcome}}&p={{p-1}}">上一页</a>{% endif %} {% if more %}<a href="?outcome={{outcome}}&p={{p+1}}">下一页</a>{% endif %}</footer>{% endif %}</section>
+{% if selected %}<section class="panel detail" id="detail"><h2>{{selected.question}}</h2><small>{{selected.id}} · 会话 {{selected.room}} · {{selected.model}}</small>
+<h3>回答</h3><pre>{{selected.answer or '正在处理'}}</pre>{% if selected.error %}<h3>错误原因</h3><pre>{{selected.error}}</pre>{% endif %}
+<h3>工具调用</h3>{% for t in trace %}<details open><summary>{{t.name}}</summary><pre>{{t|tojson(indent=2)}}</pre></details>{% else %}<p>本轮未执行工具。</p>{% endfor %}</section>{% endif %}
+{% endblock %}
