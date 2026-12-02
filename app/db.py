@@ -1,6 +1,6 @@
+import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-import sqlite3
 
 
 class Database:
@@ -26,7 +26,9 @@ class Database:
                 error TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
               CREATE INDEX IF NOT EXISTS turns_session ON turns(user,room,created);
             """)
-            db.execute("UPDATE documents SET status='failed', error='索引被中断，可重新上传' WHERE status='pending'")
+            db.execute(
+                "UPDATE documents SET status='failed', error='索引被中断，可重新上传' WHERE status='pending'"
+            )
             db.execute("UPDATE turns SET outcome='error',error='服务重启中断' WHERE outcome='running'")
 
     @contextmanager

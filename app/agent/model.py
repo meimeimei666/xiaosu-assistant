@@ -1,6 +1,7 @@
 import asyncio
 import json
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
+
 import httpx
 
 from app.agent.tools import definitions
@@ -27,8 +28,9 @@ class Model:
         if not self.key:
             raise ModelError("模型尚未配置，请联系管理员填写 API Key。")
         for attempt in range(2):
-            request = self.client.build_request("POST", self.url, json=payload,
-                                                headers={"Authorization": "Bearer " + self.key})
+            request = self.client.build_request(
+                "POST", self.url, json=payload, headers={"Authorization": "Bearer " + self.key}
+            )
             try:
                 response = await self.client.send(request, stream=stream)
                 if attempt == 0 and (response.status_code == 429 or response.status_code >= 500):
@@ -43,18 +45,32 @@ class Model:
             except httpx.TransportError:
                 if attempt:
                     raise ModelError("模型连接超时或中断，请稍后重试。") from None
-            await asyncio.sleep(.35)
+            await asyncio.sleep(0.35)
         raise ModelError("模型服务不可用。")
 
     async def route(self, model: str, messages: list[dict]) -> tuple[dict, int | None]:
-        response = await self.request({"model": model, "messages": messages, "tools": definitions(),
-                                       "tool_choice": "required", "stream": False})
+        response = await self.request(
+            {
+                "model": model,
+                "messages": messages,
+                "tools": definitions(),
+                "tool_choice": "required",
+                "stream": False,
+            }
+        )
         data = response.json()
         return data["choices"][0]["message"], (data.get("usage") or {}).get("total_tokens")
 
     async def stream(self, model: str, messages: list[dict]) -> AsyncIterator[tuple[str, int | None]]:
-        response = await self.request({"model": model, "messages": messages, "stream": True,
-                                       "stream_options": {"include_usage": True}}, stream=True)
+        response = await self.request(
+            {
+                "model": model,
+                "messages": messages,
+                "stream": True,
+                "stream_options": {"include_usage": True},
+            },
+            stream=True,
+        )
         try:
             async for line in response.aiter_lines():
                 if not line.startswith("data:"):

@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -32,16 +33,33 @@ class Order(BaseModel):
 def mock_routes() -> APIRouter:
     router = APIRouter(prefix="/api", include_in_schema=False)
     today = now().date()
-    employees = {f"{i:03}": Employee(id=f"{i:03}", name=name, department=dept)
-                 for i, (name, dept) in enumerate(zip(
-                     "张三 李晴 王海 陈林 林芳 刘云 唐乐 吴平 钱宁 赵月".split(),
-                     "研发部 财务部 运营部 研发部 人力部 采购部 销售部 行政部 客服部 设计部".split()), 1)}
+    employees = {
+        f"{i:03}": Employee(id=f"{i:03}", name=name, department=dept)
+        for i, (name, dept) in enumerate(
+            zip(
+                "张三 李晴 王海 陈林 林芳 刘云 唐乐 吴平 钱宁 赵月".split(),
+                "研发部 财务部 运营部 研发部 人力部 采购部 销售部 行政部 客服部 设计部".split(),
+            ),
+            1,
+        )
+    }
     days = [today - timedelta(days=i) for i in range(21)]
-    attendance = [Attendance(employee_id=emp, day=d, check_in="09:15" if d.day % 4 == 0 else "08:55")
-                  for emp in employees for d in days if d.weekday() < 5 and d.weekday() != int(emp) % 6]
-    orders = [Order(id=f"O{d:%Y%m%d}{i}", day=d, amount_fen=10000 + 310*i + 87*d.day,
-                    status="已退款" if i == 0 and d.weekday() == 3 else "已支付")
-              for d in days for i in range(1 + d.weekday() % 3)]
+    attendance = [
+        Attendance(employee_id=emp, day=d, check_in="09:15" if d.day % 4 == 0 else "08:55")
+        for emp in employees
+        for d in days
+        if d.weekday() < 5 and d.weekday() != int(emp) % 6
+    ]
+    orders = [
+        Order(
+            id=f"O{d:%Y%m%d}{i}",
+            day=d,
+            amount_fen=10000 + 310 * i + 87 * d.day,
+            status="已退款" if i == 0 and d.weekday() == 3 else "已支付",
+        )
+        for d in days
+        for i in range(1 + d.weekday() % 3)
+    ]
 
     @router.get("/employee/{employee_id}")
     def employee(employee_id: str) -> Employee:

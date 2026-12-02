@@ -1,5 +1,15 @@
 {% extends 'base.html' %}{% block title %}设置{% endblock %}{% block content %}
-<div class="heading"><div><h1>设置</h1><p>管理回答模型，查看钉钉接入状态。</p></div></div>
-<section class="panel detail"><h2>回答模型</h2><p>新提问将使用所选模型。</p><form action="/settings/model" method="post"><select name="model" aria-label="回答模型">{% for m in models %}<option {{'selected' if m==current}}>{{m}}</option>{% endfor %}</select> <button>保存模型</button></form>
-<dl><dt>API Key</dt><dd>{{'已配置' if has_key else '待配置'}}</dd></dl></section>
-<section class="panel detail"><h2>钉钉机器人</h2><dl><dt>Stream 连接</dt><dd>{{im}}</dd><dt>AI 卡片模板</dt><dd>{{'已配置' if has_template else '待配置'}}</dd><dt>原文链接域名</dt><dd>{{public}}</dd></dl></section>{% endblock %}
+<div class="heading">
+<div><h1>设置</h1><p>管理回答模型，查看钉钉接入状态。</p>
+</div>
+</div>
+<section class="panel detail"><h2>回答模型</h2><p>新提问将使用所选模型。</p>
+<form action="/settings/model" method="post"><select name="model" aria-label="回答模型">{% for m in models %}<option {{'selected' if m==current}}>{{m}}</option>{% endfor %}</select> <button>保存模型</button>
+</form>
+<dl><dt>API Key</dt><dd>{{'已配置' if has_key else '待配置'}}</dd>
+</dl>
+</section>
+<section class="panel detail"><h2>钉钉机器人</h2>
+<dl><dt>Stream 连接</dt><dd>{{im}}</dd><dt>AI 卡片模板</dt><dd>{{'已配置' if has_template else '待配置'}}</dd><dt>原文链接域名</dt><dd>{{public}}</dd>
+</dl>
+</section>{% endblock %}

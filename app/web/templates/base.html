@@ -1,8 +1,24 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}{% endblock %} · 小苏工作台</title><link rel="stylesheet" href="/static/app.css"></head>
-<body><a class="skip" href="#main">跳到主要内容</a><aside><div class="brand"><span class="brandmark">苏</span><div><b>小苏</b><small>企业知识助手</small></div></div>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{% endblock %} · 小苏工作台</title>
+<link rel="icon" href="/static/icon.png">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body><a class="skip" href="#main">跳到主要内容</a>
+<aside>
+<div class="brand"><span class="brandmark">苏</span>
+<div><b>小苏</b><small>企业知识助手</small>
+</div>
+</div>
 <nav aria-label="管理导航">{% for slug,url,label,icon in [('library','/','知识库','▤'),('logs','/logs','对话日志','≋'),('settings','/settings','设置','⚙')] %}
-<a href="{{url}}" {% if slug==tab %}aria-current="page"{% endif %}><span aria-hidden="true">{{icon}}</span>{{label}}</a>{% endfor %}</nav><div class="admin"><b>管</b> 管理员</div></aside>
-<main id="main"><header class="topline">管理工作台 <span>/</span> {{ self.title() }}</header>
-{% if notice %}<div role="status" class="notice">{{notice}}</div>{% endif %}{% block content %}{% endblock %}</main></body></html>
+<a href="{{url}}" {% if slug==tab %}aria-current="page"{% endif %}><span aria-hidden="true">{{icon}}</span>{{label}}</a>{% endfor %}</nav>
+<div class="admin"><b>管</b> 管理员</div>
+</aside>
+<main id="main">
+<header class="topline">管理工作台 <span>/</span> {{ self.title() }}</header>
+{% if notice %}<div role="status" class="notice">{{notice}}</div>{% endif %}{% block content %}{% endblock %}</main>
+</body>
+</html>

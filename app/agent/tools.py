@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from typing import Literal
+
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,7 +26,7 @@ class Period(Args):
 
     def bounds(self) -> tuple[date, date]:
         today = now().date()
-        monday = today - timedelta(days=today.weekday()+7)
+        monday = today - timedelta(days=today.weekday() + 7)
         if self.period == "last_week":
             return monday, monday + timedelta(days=6)
         if self.period == "last_wednesday":
@@ -56,8 +57,13 @@ TOOLS = {
 
 
 def definitions() -> list[dict]:
-    return [{"type": "function", "function": {"name": n, "description": desc, "parameters": typ.model_json_schema()}}
-            for n, (typ, desc) in TOOLS.items()]
+    return [
+        {
+            "type": "function",
+            "function": {"name": n, "description": desc, "parameters": typ.model_json_schema()},
+        }
+        for n, (typ, desc) in TOOLS.items()
+    ]
 
 
 class Toolbox:
@@ -88,7 +94,10 @@ class Toolbox:
                     return {"answer": "无法唯一定位员工，请提供员工编号。"}
                 emp = matches[0]
             if name == "employee":
-                return {"answer": f"员工 {emp['id']} {emp['name']} 属于{emp['department']}。", "employee_id": emp["id"]}
+                return {
+                    "answer": f"员工 {emp['id']} {emp['name']} 属于{emp['department']}。",
+                    "employee_id": emp["id"],
+                }
         if not isinstance(args, Period):
             raise ValueError("工具参数不匹配")
         start, end = args.bounds()
@@ -99,10 +108,15 @@ class Toolbox:
             resp.raise_for_status()
             days = sorted({p["day"] for p in resp.json()})
             detail = "、".join(days) or "无打卡记录"
-            return {"answer": f"{span}，{emp['name']}（{emp['id']}）有 {len(days)} 天出勤记录。{detail}。", "employee_id": emp["id"]}
+            return {
+                "answer": f"{span}，{emp['name']}（{emp['id']}）有 {len(days)} 天出勤记录。{detail}。",
+                "employee_id": emp["id"],
+            }
         resp = await self.api.get("/api/orders", params=params)
         resp.raise_for_status()
         rows = resp.json()
         paid = [r for r in rows if r["status"] == "已支付"]
         total = sum(r["amount_fen"] for r in paid)
-        return {"answer": f"{span} 共 {len(rows)} 笔订单，含退款 {len(rows)-len(paid)} 笔。净销售额为 {total//100}.{total%100:02d} 元。"}
+        return {
+            "answer": f"{span} 共 {len(rows)} 笔订单，含退款 {len(rows) - len(paid)} 笔。净销售额为 {total // 100}.{total % 100:02d} 元。"
+        }
