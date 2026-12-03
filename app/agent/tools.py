@@ -42,7 +42,7 @@ class AttendanceArgs(Period, EmployeeArgs):
 
 
 class Finish(Args):
-    action: Literal["answer", "not_found", "ask_employee", "ask_detail"]
+    action: Literal["answer", "general", "not_found", "refuse", "ask_employee", "ask_detail"]
     sources: list[str] = Field(default_factory=list, description="回答制度题时选取本轮相关的片段 id")
 
 
@@ -52,7 +52,12 @@ TOOLS = {
     "attendance": (AttendanceArgs, "查员工考勤；先从当前会话识别员工编号或姓名。"),
     "orders": (Period, "查询订单数量、扣除退款后的销售额。"),
     "time_now": (Args, "获取当前北京时间。"),
-    "finish": (Finish, "工具已足够时作答，或请求澄清、拒答。sources 只能选本轮有直接证据的片段。"),
+    "finish": (
+        Finish,
+        "工具已足够时作答。文档无关的寒暄或通用知识选 general。"
+        "公司制度、目标、内部事实缺少证据时选 not_found，禁止猜测。"
+        "索取个人隐私或敏感数据时选 refuse。sources 只能选本轮有直接证据的片段。",
+    ),
 }
 
 

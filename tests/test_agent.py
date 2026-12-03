@@ -38,6 +38,25 @@ class ScriptedLLM:
         yield self.evidence[0]["body"], 3
 
 
+class FallbackLLM(ScriptedLLM):
+    def __init__(self, action, response):
+        super().__init__(
+            [
+                ("knowledge", {"query": "不会命中的查询"}),
+                ("finish", {"action": action}),
+            ]
+        )
+        self.response = response
+
+    async def stream(self, model, messages):
+        user_content = messages[-1]["content"]
+        assert "一般常识" in messages[0]["content"]
+        assert "本轮原文" not in user_content
+        midpoint = len(self.response) // 2
+        yield self.response[:midpoint], None
+        yield self.response[midpoint:], 9
+
+
 def app_at(tmp_path):
     return create_app(
         replace(
@@ -134,6 +153,60 @@ def test_seeded_acceptance_retrieval(tmp_path):
                 assert lib.search(q)[0]["section"] == section
             for q in ["我们公司 CEO 的家庭住址是", "2030 年的销售目标是多少"]:
                 assert lib.search(q) == []
+
+    asyncio.run(run())
+
+
+def test_missing_retrieval_answers_greetings_and_general_questions(tmp_path):
+    async def run():
+        app = app_at(tmp_path)
+        async with app.router.lifespan_context(app):
+            agent = app.state.agent
+            llm = FallbackLLM("general", "你好！我可以帮您查制度、员工、考勤和订单。")
+            agent.llm = llm
+            answer = await agent.answer(msg("你好"), echo)
+            assert answer.startswith("你好")
+            assert "文档里没找到" not in answer
+            assert agent.db.rows("SELECT outcome,tokens FROM turns ORDER BY rowid DESC LIMIT 1")[0] == {
+                "outcome": "answered",
+                "tokens": 23,
+            }
+            assert llm.history[0] == []
+
+    asyncio.run(run())
+
+
+def test_missing_internal_information_is_labeled_and_not_guessed(tmp_path):
+    async def run():
+        app = app_at(tmp_path)
+        async with app.router.lifespan_context(app):
+            app.state.agent.llm = FallbackLLM(
+                "not_found", "一般参考，不代表公司规定：销售目标应以公司正式预算或经营计划为准。"
+            )
+            answer = await app.state.agent.answer(msg("2030 年的销售目标是多少？"), echo)
+            assert answer.startswith("文档里没找到相关公司信息")
+            assert "一般参考，不代表公司规定" in answer
+            assert "2030 年的销售目标是" not in answer
+            assert "http" not in answer
+            assert app.state.db.rows("SELECT outcome FROM turns")[0]["outcome"] == "unanswered"
+
+    asyncio.run(run())
+
+
+def test_sensitive_requests_are_refused_without_model_generation(tmp_path):
+    async def run():
+        app = app_at(tmp_path)
+        async with app.router.lifespan_context(app):
+            llm = ScriptedLLM([("finish", {"action": "refuse"})])
+
+            async def should_not_stream(model, messages):
+                raise AssertionError("privacy refusals should not generate model text")
+
+            llm.stream = should_not_stream
+            app.state.agent.llm = llm
+            answer = await app.state.agent.answer(msg("CEO 的家庭住址是什么？"), echo)
+            assert "不能提供个人住址" in answer
+            assert app.state.db.rows("SELECT outcome FROM turns")[0]["outcome"] == "unanswered"
 
     asyncio.run(run())
 
