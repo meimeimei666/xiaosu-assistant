@@ -1,14 +1,15 @@
+{% import 'brand.html' as brand -%}
 <!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{rows[0].name if rows else '引用已失效'}} · 小苏原文</title>
-<link rel="icon" href="/static/icon.png">
-<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="{{ brand.avatar }}" type="image/png">
+<link rel="stylesheet" href="{{ brand.stylesheet }}">
 </head>
 <body class="reader"><article>
-<div class="readerbrand"><span class="brandmark">苏</span>小苏 · 文档原文</div>{% if rows %}<h1>{{rows[0].name}}</h1>
+<header class="brand">{{ brand.label('文档原文') }}</header>{% if rows %}<h1>{{rows[0].name}}</h1>
 {% for r in rows %}<section id="p-{{r.id}}" class="{{'highlight' if r.id==selected}}"><small>{{r.section}} · 第 {{r.ordinal}} 段{% if r.id==selected %} · 引用位置{% endif %}</small><p>{{r.body}}</p>
 </section>{% endfor %}
 {% else %}<h1>引用已失效</h1><p>文档已更新或删除，请在钉钉重新提问以获取当前制度。</p>{% endif %}</article>

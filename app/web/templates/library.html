@@ -1,21 +1,19 @@
 {% extends 'base.html' %}{% block title %}知识库{% endblock %}
-{% block content %}<div class="heading">
-<div><h1>知识库</h1><p>维护小苏回答员工问题时引用的公司文档。</p>
-</div>
-</div>
-<div class="metrics">
-<div>文档总数<strong>{{total}}</strong>
-</div>
-<div>生效文档<strong>{{indexed}}</strong>
-</div>
-<div>可引用段落<strong>{{chunks}}</strong>
-</div>
-</div>
+{% block content %}
+<section class="library-hero" aria-labelledby="library-title">
+<div class="hero-copy"><h1 id="library-title">知识库</h1><p>管理公司文档，供小苏在回答时引用。</p>
+<dl class="metrics">
+<div><dt>文档总数</dt><dd>{{total}}</dd></div>
+<div><dt>生效文档</dt><dd>{{indexed}}</dd></div>
+<div><dt>可引用段落</dt><dd>{{chunks}}</dd></div>
+</dl></div>
+<div class="folio" aria-hidden="true"><div class="sheet back"></div><div class="sheet middle"></div><div class="sheet front"><i></i><b></b></div></div>
+</section>
 <section class="upload">
-<div class="fileicon" aria-hidden="true">↑</div>
+<div class="fileicon"><svg class="ui-icon" aria-hidden="true"><use href="/static/controls.svg#upload"/></svg></div>
 <div><h2>上传文档</h2><p>Markdown、TXT 或文本 PDF，每份最大 8 MB。同名上传可更新制度。</p>
 </div>
-<form action="/docs/upload" method="post" enctype="multipart/form-data"><label class="choose">选择文件<input required type="file" name="file" aria-label="选择文件" accept=".md,.txt,.pdf" onchange="this.form.requestSubmit()"></label><noscript><button>上传</button></noscript>
+<form action="/docs/upload" method="post" enctype="multipart/form-data"><label class="choose"><svg class="ui-icon" aria-hidden="true"><use href="/static/controls.svg#folder"/></svg>选择文件<input required type="file" name="file" aria-label="选择文件" accept=".md,.txt,.pdf" onchange="this.form.requestSubmit()"></label><noscript><button>上传</button></noscript>
 </form>
 </section>
 <section class="panel">
@@ -31,9 +29,13 @@
 </thead>
 <tbody>
 {% for d in docs %}<tr><td>
-<div class="filecell"><i>{{d.name.rsplit('.',1)[-1]|upper}}</i><b>{{d.name}}</b>
-</div></td><td><span class="pill {{d.status}}">{{status[d.status]}}</span>{% if d.error %}<small>{{d.error}}{% if d.revision %} · 旧版仍生效{% endif %}</small>{% endif %}</td><td>{{d.n}}</td><td>{{d.updated|beijing}}</td><td class="actions">{% if d.first %}<a href="/source/{{d.first}}#p-{{d.first}}">预览</a>{% endif %}<form action="/docs/{{d.id}}/delete" method="post" onsubmit="return confirm('删除该文档？原文引用也将失效。')"><button class="link">删除</button>
-</form></td>
+<div class="filecell"><svg class="ui-icon" aria-hidden="true"><use href="/static/controls.svg#{{d.name.rsplit('.',1)[-1]|lower}}"/></svg><b>{{d.name}}</b>
+</div></td><td><span class="pill {{d.status}}">{{status[d.status]}}</span>{% if d.error %}<small>{{d.error}}{% if d.revision %} · 旧版仍生效{% endif %}</small>{% endif %}</td><td>{{d.n}}</td><td>{{d.updated|beijing}}</td>
+<td><div class="actions">
+{% if d.first %}<a class="read-source" href="/source/{{d.first}}#p-{{d.first}}" aria-label="查看原文：{{d.name}}">查看原文<span aria-hidden="true">↗</span></a>{% endif %}
+<form action="/docs/{{d.id}}/delete" method="post" onsubmit="return confirm('删除该文档？原文引用也将失效。')">
+<button class="remove-doc" aria-label="删除文档：{{d.name}}">删除文档</button>
+</form></div></td>
 </tr>
 {% else %}<tr><td colspan="5" class="empty">没有找到文档</td>
 </tr>{% endfor %}</tbody>
