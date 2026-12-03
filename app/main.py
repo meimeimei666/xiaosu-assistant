@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -27,6 +27,7 @@ from app.config import Config
 from app.db import Database
 from app.kb.index import Library
 from app.web.routes import admin_guard, admin_routes
+from app.web.reader import source_route
 
 WEB = Path(__file__).parent / "web"
 
@@ -155,20 +156,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
         return StreamingResponse(events(), media_type="application/x-ndjson")
 
-    @app.get("/source/{segment}")
-    def source(request: Request, segment: str):
-        rows = db.rows(
-            """SELECT c.*,d.name FROM chunks c JOIN documents d ON c.document=d.id
-            WHERE c.document=(SELECT document FROM chunks WHERE id=?) ORDER BY c.ordinal""",
-            (segment,),
-        )
-        return templates.TemplateResponse(
-            request=request,
-            name="source.html",
-            context={"rows": rows, "selected": segment},
-            status_code=200 if rows else 410,
-            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
-        )
+    app.include_router(source_route(db.path, templates))
 
     return app
 
