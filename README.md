@@ -6,7 +6,7 @@
 
 ![知识库后台实机截图](docs/media/knowledge.png)
 
-录像展示同名替换生效、原文高亮及对话日志，使用本地回放（Mock LLM）。钉钉 Stream 已接通，有真实 Markdown 投递记录。已开通互动卡片实例写入和 AI 卡片流式更新权限。卡片模板平台目前返回“无组织访问权限”，因此模板配置和群内流式演示仍待有权限账号完成。
+录像使用 Mock LLM 展示同名替换、原文高亮及对话日志。另在桌面钉钉私聊小苏询问“工龄满 12 年，年假有多少天？”，火山方舟结合演示手册回答“10 天”。卡片显示了一次中间更新，完成后保留正文，点击引用可打开并高亮对应段落。[钉钉实测截图](docs/media/dingtalk-card.png)
 
 ## 从干净目录启动
 
@@ -22,7 +22,7 @@ bash scripts/start.sh
 
 1. 复制 `.env.example` 为 `.env`。填写 `LLM_BASE_URL`、`LLM_API_KEY` 和逗号分隔的 `LLM_MODELS`。接口需兼容 Chat Completions 的函数调用、required tool choice 和流式输出。也可在后台“设置”填写 API 基础地址、模型 ID 和 API Key。“验证模型”用当前表单执行一次工具调用和一次流式生成；点击“保存并应用”后，新对话使用这组配置。后台保存的配置保存在本机 SQLite 数据库中，优先于环境变量。
 2. 在钉钉开放平台创建企业内部应用，启用机器人能力，消息接收模式选 **Stream**，设置可用范围、发布应用并把机器人加入测试群。在企业同一组织内用测试账号 @ 小苏，也可私聊。在 `.env` 填写 `DINGTALK_CLIENT_ID`、`DINGTALK_CLIENT_SECRET`。[钉钉 Stream SDK 与机器人示例](https://github.com/open-dingtalk/dingtalk-stream-sdk-python)
-3. 在卡片平台创建并发布 **AI 卡片模板**。设置可流式更新的 Markdown 内容字段，将字段名写入 `DINGTALK_CARD_KEY`，将完整模板 ID 写入 `DINGTALK_CARD_TEMPLATE_ID`。为应用开通卡片实例创建、投放、更新和流式更新所需权限。卡片不可用时回退到当次会话的 Markdown 回复。[钉钉卡片平台](https://card.dingtalk.com/card-builder)
+3. 为应用开通 `Card.Instance.Write` 和 `Card.Streaming.Write`。复制示例配置后即可使用本项目验证过的公开模板，正文变量为 `content`。使用自己的模板时，将发布后的模板 ID 和正文字段分别写入 `DINGTALK_CARD_TEMPLATE_ID` 和 `DINGTALK_CARD_KEY`。模板 ID 留空或卡片投递失败时，小苏通过 Markdown 回复。[公开模板配置来源](https://github.com/soimy/openclaw-channel-dingtalk/blob/main/src/card/card-template.ts) · [钉钉卡片平台](https://card.dingtalk.com/card-builder)
 4. 在后台单独保存“原文链接地址”，或将 `PUBLIC_BASE_URL` 设为员工手机可访问的服务地址，供回答生成原文链接。在公网部署时使用 HTTPS 反向代理、填写 `ADMIN_PASSWORD`，由 `bash scripts/deploy.sh` 启动。管理员用户名为 `admin`。单进程部署并持久化 `data/` 和 `logs/`。持有某段引用链接的人可阅读该文档当前版本全文，演示请使用样本资料。
 5. 重启服务，在“设置”核对钉钉状态为“已连接”，再发一条“现在几点？”。若卡片或后端出错，通过对话详情的请求编号核对 `logs/app.log` 和 `logs/im.log`。后台连接状态反映 Stream 心跳，卡片授权需发消息验证。
 

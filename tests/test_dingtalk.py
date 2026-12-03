@@ -63,3 +63,22 @@ def test_sdk_callback_card_fallback_and_idempotency(monkeypatch):
             assert "员工手册" in webhooks[0]["markdown"]["text"]
 
     asyncio.run(run())
+
+
+def test_completed_card_keeps_the_answer_and_source(monkeypatch):
+    calls = []
+
+    def server(request):
+        calls.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"success": True})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: original(transport=httpx.MockTransport(server), **kw))
+    answer = "10 天。[员工手册](https://demo.example/source/abc)"
+    handler = worker.Handler(None, replace(Config.load(), template=worker.BLOCK_LIST_TEMPLATE, card_key="content"))
+    handler.dingtalk_client = SimpleNamespace(get_access_token=lambda: "test-value")
+    asyncio.run(handler.update("instance", answer, True))
+    assert [path for path, _ in calls] == ["/v1.0/card/streaming", "/v1.0/card/instances"]
+    fields = calls[-1][1]["cardData"]["cardParamMap"]
+    assert json.loads(fields["blockList"]) == [{"type": 0, "markdown": answer}]
+    assert fields["flowStatus"] == "3" and fields["content"] == answer

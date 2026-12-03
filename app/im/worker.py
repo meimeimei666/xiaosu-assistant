@@ -16,6 +16,9 @@ from dingtalk_stream.card_replier import AICardReplier
 from app.config import Config
 
 
+BLOCK_LIST_TEMPLATE = "675cde2f-f526-40cb-b828-f5b2b57b8b77.schema"
+
+
 class Handler(sdk.ChatbotHandler):
     def __init__(self, api: httpx.AsyncClient, cfg: Config):
         super().__init__()
@@ -38,6 +41,7 @@ class Handler(sdk.ChatbotHandler):
     async def deliver(self, msg, req: str):
         card = AICardReplier(self.dingtalk_client, msg)
         key = self.cfg.card_key
+        updates = 0
         instance = ""
         text = "服务暂时无法连接，请稍后再试。"
         try:
@@ -66,6 +70,7 @@ class Handler(sdk.ChatbotHandler):
                         elif instance and time.monotonic() - last >= 0.55:
                             try:
                                 await self.update(instance, event["text"], False)
+                                updates += 1
                                 last = time.monotonic()
                             except httpx.HTTPError:
                                 instance = ""
@@ -89,7 +94,6 @@ class Handler(sdk.ChatbotHandler):
             if instance:
                 try:
                     await self.update(instance, text, True)
-                    await asyncio.wait_for(card.async_finish(instance, {key: text}), 5)
                 except Exception:
                     instance = ""
             if not instance:
@@ -101,7 +105,8 @@ class Handler(sdk.ChatbotHandler):
                         raise RuntimeError("markdown delivery failed")
             self.sent[req] = True
             logging.getLogger("xiaosu").info(
-                "delivered request=%s via=%s", req, "card" if instance else "markdown"
+                "delivered request=%s via=%s partial_updates=%s",
+                req, "card" if instance else "markdown", updates
             )
             if len(self.sent) > 2048:
                 self.sent.popitem(last=False)
@@ -115,10 +120,10 @@ class Handler(sdk.ChatbotHandler):
         token = await asyncio.to_thread(self.dingtalk_client.get_access_token)
         if not token:
             raise httpx.RequestError("钉钉认证失败")
-        async with httpx.AsyncClient(timeout=5) as remote:
+        headers = {"x-acs-dingtalk-access-token": token}
+        async with httpx.AsyncClient(timeout=5, headers=headers) as remote:
             resp = await remote.put(
                 "https://api.dingtalk.com/v1.0/card/streaming",
-                headers={"x-acs-dingtalk-access-token": token},
                 json={
                     "outTrackId": instance,
                     "guid": uuid4().hex,
@@ -130,6 +135,17 @@ class Handler(sdk.ChatbotHandler):
                 },
             )
             resp.raise_for_status()
+            if finished:
+                fields = {self.cfg.card_key: text, "flowStatus": "3"}
+                if self.cfg.template == BLOCK_LIST_TEMPLATE:
+                    # The completed view renders blockList instead of the live content field.
+                    fields["blockList"] = json.dumps([{"type": 0, "markdown": text}], ensure_ascii=False)
+                    fields["copy_content"] = text
+                resp = await remote.put(
+                    "https://api.dingtalk.com/v1.0/card/instances",
+                    json={"outTrackId": instance, "cardData": {"cardParamMap": fields}},
+                )
+                resp.raise_for_status()
 
 
 async def run():
