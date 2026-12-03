@@ -1,6 +1,7 @@
 import json
 import re
 import secrets
+from ipaddress import IPv4Address, ip_network
 from collections.abc import Callable
 from urllib.parse import quote, urlsplit
 
@@ -140,10 +141,14 @@ def admin_routes(
             verification_ok=verification_ok,
         )
 
-    def validate_url(base_url: str) -> str:
+    def validate_url(base_url: str, *, lan_reader: bool = False) -> str:
         base_url = base_url.strip().rstrip("/")
         try:
             parsed = urlsplit(base_url)
+            allow_http = parsed.hostname in {"127.0.0.1", "localhost", "::1"}
+            if lan_reader and parsed.scheme == "http" and not allow_http:
+                addr = IPv4Address(parsed.hostname or "")
+                allow_http = any(addr in ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
             valid_url = (
                 parsed.scheme in {"https", "http"}
                 and bool(parsed.hostname)
@@ -153,7 +158,7 @@ def admin_routes(
                 and parsed.password is None
                 and not parsed.query
                 and not parsed.fragment
-                and (parsed.scheme == "https" or parsed.hostname in {"127.0.0.1", "localhost", "::1"})
+                and (parsed.scheme == "https" or allow_http)
             )
         except ValueError:
             valid_url = False
@@ -178,7 +183,7 @@ def admin_routes(
     @router.post("/settings/public-url")
     def public_url(request: Request, public_url: str = Form(...)):
         try:
-            url = validate_url(public_url)
+            url = validate_url(public_url, lan_reader=True)
         except ValueError as exc:
             return model_page(request, verification=str(exc))
         db.set("public_base_url", url)
