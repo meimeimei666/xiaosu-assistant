@@ -253,6 +253,48 @@ def test_model_retries_rate_limit_then_streams():
     asyncio.run(run())
 
 
+def test_model_verification_checks_tool_call_and_streaming():
+    calls = []
+
+    def fake(request):
+        payload = json.loads(request.content)
+        calls.append(payload)
+        if len(calls) == 1:
+            assert payload["tools"][0]["function"]["name"] == "time_now"
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "tool_calls": [
+                                    {
+                                        "id": "call-test",
+                                        "type": "function",
+                                        "function": {"name": "time_now", "arguments": "{}"},
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+        assert payload["stream"] is True
+        return httpx.Response(
+            200,
+            text='data: {"choices":[{"delta":{"content":"验证成功"}}]}\n\ndata: [DONE]\n',
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as client:
+            model = Model(client, "test-key", "https://provider.example/v1/")
+            assert await model.verify("unit-test-model") == "模型连接、工具调用和流式输出均正常。"
+            assert len(calls) == 2
+            assert all(c["model"] == "unit-test-model" for c in calls)
+
+    asyncio.run(run())
+
+
 def test_unsupported_number_reverts_to_original_before_emitting(tmp_path):
     class WrongNumber(ScriptedLLM):
         async def stream(self, model, messages):

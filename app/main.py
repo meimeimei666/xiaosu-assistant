@@ -81,7 +81,14 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         ) as api:
             async with httpx.AsyncClient(timeout=18) as provider:
                 app.state.agent = Agent(
-                    cfg, db, Toolbox(library, api), Model(provider, cfg.key, cfg.base)
+                    cfg,
+                    db,
+                    Toolbox(library, api),
+                    Model(
+                        provider,
+                        db.setting("llm_api_key", cfg.key),
+                        db.setting("llm_base_url", cfg.base),
+                    ),
                 )
                 if cfg.client_id and cfg.secret:
                     worker = subprocess.Popen(
@@ -100,8 +107,14 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.db, app.state.library = db, library
+
+    def configure_model(base_url: str, key: str):
+        agent = getattr(app.state, "agent", None)
+        if agent:
+            agent.llm = Model(agent.llm.client, key, base_url)
+
     app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
-    app.include_router(admin_routes(cfg, db, library, templates, state))
+    app.include_router(admin_routes(cfg, db, library, templates, state, configure_model))
     app.include_router(business, dependencies=[Depends(admin_guard(cfg))])
 
     def internal(x_internal_key: str = Header(default="")):

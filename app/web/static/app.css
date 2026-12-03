@@ -400,6 +400,51 @@ input:not([type=file]),select,.plain {
   margin:17px 0;
 }
 
+.model-form {
+  display:grid;
+  gap:16px;
+  max-width:680px;
+}
+
+.model-form label {
+  display:grid;
+  gap:6px;
+  color:#324b3e;
+  font-weight:600;
+}
+
+.model-form label span {
+  color:#566962;
+  font-size:12px;
+  font-weight:400;
+}
+
+.model-form input {
+  width:100%;
+  padding:10px 12px;
+}
+
+.model-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+
+.model-actions button:first-child {
+  color:#195f51;
+  background:#fff;
+}
+
+.notice.success {
+  border-color:#b6cdb7;
+  background:#eef5e9;
+}
+
+.notice.warning {
+  border-color:#e4c58e;
+  background:#fff5df;
+}
+
 .detail h3 {
   font-size:14px;
   margin:20px 0 4px;

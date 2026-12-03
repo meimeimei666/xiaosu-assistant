@@ -34,6 +34,7 @@ class Incoming(BaseModel):
 @dataclass
 class Turn:
     model: str
+    llm: Model
     trace: list[dict] = field(default_factory=list)
     sources: dict[str, dict] = field(default_factory=dict)
     facts: list[str] = field(default_factory=list)
@@ -81,7 +82,7 @@ class Agent:
             )
             if existing:
                 return existing[0]["answer"] or "之前的处理已中断，请重新提问。"
-            state = Turn(self.db.setting("model", self.cfg.models[0]))
+            state = Turn(self.db.setting("model", self.cfg.models[0]), self.llm)
             with self.db.connect() as db:
                 db.execute(
                     "INSERT INTO turns(id,user,room,question,model) VALUES (?,?,?,?,?)",
@@ -127,7 +128,7 @@ class Agent:
             },
         ]
         for _ in range(5):
-            reply, tokens = await self.llm.route(state.model, messages)
+            reply, tokens = await state.llm.route(state.model, messages)
             state.count(tokens)
             calls = reply.get("tool_calls") or []
             if not calls or len(calls) > 8:
@@ -208,7 +209,7 @@ class Agent:
         )
         answer, pending, usage = "", "", None
         fallback = False
-        async for piece, count in self.llm.stream(state.model, messages):
+        async for piece, count in state.llm.stream(state.model, messages):
             if count is not None:
                 usage = count
             if not piece or fallback:
@@ -238,7 +239,8 @@ class Agent:
             if not self.db.rows("SELECT 1 FROM chunks WHERE id=?", (sid,)):
                 state.outcome = "unanswered"
                 return "制度刚刚更新，请再问一次以获取当前版本。"
-            link = f"{self.cfg.public}/source/{sid}#p-{sid}"
+            base = self.db.setting("public_base_url", self.cfg.public)
+            link = f"{base}/source/{sid}#p-{sid}"
             answer += f"\n\n[{source['name']} · {source['section']} · 第 {source['ordinal']} 段]({link})\n> {source['body']}"
         return answer
 
@@ -267,7 +269,7 @@ class Agent:
         answer, usage = prefix, None
         if prefix:
             await emit(prefix)
-        async for piece, count in self.llm.stream(state.model, messages):
+        async for piece, count in state.llm.stream(state.model, messages):
             if count is not None:
                 usage = count
             if piece:

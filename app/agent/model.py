@@ -22,7 +22,7 @@ def check(response: httpx.Response):
 class Model:
     def __init__(self, client: httpx.AsyncClient, key: str, base: str):
         self.client, self.key = client, key
-        self.url = base + "/chat/completions"
+        self.url = base.rstrip("/") + "/chat/completions"
 
     async def request(self, payload: dict, stream: bool = False) -> httpx.Response:
         if not self.key:
@@ -60,6 +60,58 @@ class Model:
         )
         data = response.json()
         return data["choices"][0]["message"], (data.get("usage") or {}).get("total_tokens")
+
+    async def verify(self, model: str) -> str:
+        time_tool = next(tool for tool in definitions() if tool["function"]["name"] == "time_now")
+        response = await self.request(
+            {
+                "model": model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "调用提供的 time_now 工具，并根据结果简短回答。",
+                    },
+                    {"role": "user", "content": "现在几点？"},
+                ],
+                "tools": [time_tool],
+                "tool_choice": "required",
+                "stream": False,
+            }
+        )
+        result = response.json()
+        message = result["choices"][0]["message"]
+        calls = message.get("tool_calls", [])
+        if (
+            len(calls) != 1
+            or not calls[0].get("id")
+            or calls[0].get("function", {}).get("name") != "time_now"
+            or json.loads(calls[0]["function"]["arguments"]) != {}
+        ):
+            raise ModelError("模型已连接，但未能完成工具调用验证。")
+
+        messages = [
+            {
+                "role": "system",
+                "content": "根据工具结果用中文简短回答，仅作连通性验证。",
+            },
+            {"role": "user", "content": "现在几点？"},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": calls,
+            },
+            {
+                "role": "tool",
+                "tool_call_id": calls[0]["id"],
+                "content": "测试用时间：12:00。",
+            },
+        ]
+        answer = ""
+        async for piece, _ in self.stream(model, messages):
+            answer += piece
+        if not answer.strip():
+            raise ModelError("工具调用成功，但模型未返回流式内容。")
+        return "模型连接、工具调用和流式输出均正常。"
 
     async def stream(self, model: str, messages: list[dict]) -> AsyncIterator[tuple[str, int | None]]:
         response = await self.request(
