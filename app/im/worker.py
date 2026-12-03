@@ -71,8 +71,20 @@ class Handler(sdk.ChatbotHandler):
                                 instance = ""
             else:
                 text = "请发送文字问题，小苏可以查询公司制度、员工、考勤和订单。"
-        except Exception:
-            logging.getLogger("xiaosu").warning("backend unavailable request=%s", req)
+        except httpx.HTTPStatusError as exc:
+            logging.getLogger("xiaosu").warning(
+                "backend unavailable request=%s http_status=%s",
+                req,
+                exc.response.status_code,
+            )
+        except httpx.HTTPError as exc:
+            logging.getLogger("xiaosu").warning(
+                "backend unavailable request=%s error_type=%s", req, type(exc).__name__
+            )
+        except Exception as exc:
+            logging.getLogger("xiaosu").warning(
+                "backend unavailable request=%s error_type=%s", req, type(exc).__name__
+            )
         try:
             if instance:
                 try:
@@ -143,9 +155,20 @@ async def run():
                 try:
                     ws = client.websocket
                     connected = bool(ws and getattr(getattr(ws, "state", None), "name", "") == "OPEN")
-                    await api.post("/internal/status", json={"connected": connected})
-                except httpx.HTTPError:
-                    pass
+                    response = await api.post("/internal/status", json={"connected": connected})
+                    response.raise_for_status()
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code in {401, 403}:
+                        logging.getLogger("xiaosu").warning("stale worker rejected by backend; exiting")
+                        logging.shutdown()
+                        os._exit(0)
+                    logging.getLogger("xiaosu").warning(
+                        "backend heartbeat failed http_status=%s", exc.response.status_code
+                    )
+                except httpx.HTTPError as exc:
+                    logging.getLogger("xiaosu").warning(
+                        "backend heartbeat failed error_type=%s", type(exc).__name__
+                    )
                 await asyncio.sleep(4)
 
         await asyncio.gather(client.start(), heartbeat())
