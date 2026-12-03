@@ -104,6 +104,20 @@ def test_retrieval_followup_delete_refusal(tmp_path):
             )
             revised = await agent.answer(msg("再详细讲讲"), echo)
             assert "18 天" in revised and "5 天" not in revised
+            rephrase = "按工龄区间可享受不同的年假天数。"
+
+            class RephraseLLM(ScriptedLLM):
+                async def stream(self, model, messages):
+                    user = json.loads(messages[-1]["content"])
+                    assert "换种方式说" in user["问题"]
+                    assert user["历史话题"][-1]["上轮问题"] == "再详细讲讲"
+                    yield rephrase, 4
+
+            agent.llm = RephraseLLM(
+                [("knowledge", terms), ("finish", {"action": "answer", "select_hits": True})]
+            )
+            answer = await agent.answer(msg("换种方式说"), echo)
+            assert rephrase in answer and "18 天" in answer and "员工手册.md" in answer
             lib.delete(db.rows("SELECT id FROM documents WHERE name='员工手册.md'")[0]["id"])
             agent.llm = ScriptedLLM(
                 [("knowledge", terms), ("finish", {"action": "answer", "sources": ["invented"]})]
