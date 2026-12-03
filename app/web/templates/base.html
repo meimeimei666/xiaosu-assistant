@@ -8,11 +8,12 @@
 <link rel="icon" href="{{ brand.avatar }}" type="image/png">
 <link rel="stylesheet" href="{{ brand.stylesheet }}">
 <link rel="stylesheet" href="/static/workspace.css">
+{% block styles %}{% endblock %}
 </head>
 <body class="workspace"><a class="skip" href="#main">跳到主要内容</a>
 <header class="masthead"><div class="mast-inner">
 <a class="brand" href="/">{{ brand.label('工作台') }}</a>
-<nav aria-label="管理导航">{% for slug,url,label in [('library','/','知识库'),('logs','/logs','对话日志'),('settings','/settings','设置')] %}
+<nav aria-label="管理导航">{% for slug,url,label in [('library','/','知识库'),('chat','/chat','对话调试'),('logs','/logs','对话日志'),('settings','/settings','设置')] %}
 <a href="{{url}}" {% if slug==tab %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}</nav>
 <div class="admin"><svg class="ui-icon" aria-hidden="true"><use href="/static/controls.svg#profile"/></svg>管理员</div>
 </div></header>

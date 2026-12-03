@@ -10,14 +10,15 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import httpx
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agent.model import Model
 from app.agent.service import Agent, Incoming
@@ -34,6 +35,11 @@ WEB = Path(__file__).parent / "web"
 
 class ConnectionState(BaseModel):
     connected: bool
+
+
+class WebQuestion(BaseModel):
+    room: UUID
+    question: str = Field(min_length=1, max_length=4000, pattern=r"\S")
 
 
 def create_app(cfg: Config | None = None) -> FastAPI:
@@ -127,8 +133,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         heartbeat.update(at=time.monotonic(), connected=data.connected)
         return {"ok": True}
 
-    @app.post("/internal/turn", dependencies=[Depends(internal)])
-    async def turn(msg: Incoming):
+    def stream_turn(msg: Incoming):
         async def events():
             queue = asyncio.Queue()
 
@@ -154,7 +159,33 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             finally:
                 await writer
 
-        return StreamingResponse(events(), media_type="application/x-ndjson")
+        return StreamingResponse(
+            events(), media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/internal/turn", dependencies=[Depends(internal)])
+    async def turn(msg: Incoming):
+        return stream_turn(msg)
+
+    admin_only = [Depends(admin_guard(cfg))]
+
+    @app.get("/chat", dependencies=admin_only)
+    def chat(request: Request):
+        return templates.TemplateResponse(
+            request=request, name="chat.html", context={"tab": "chat", "room": str(uuid4())},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.post("/chat/turn", dependencies=admin_only)
+    async def web_turn(data: WebQuestion):
+        msg = Incoming(
+            id="web-" + uuid4().hex, user="网页管理员", room="web:" + data.room.hex,
+            question=data.question.strip(),
+        )
+        response = stream_turn(msg)
+        response.headers["X-Request-Id"] = msg.id
+        return response
 
     app.include_router(source_route(db.path, templates))
 

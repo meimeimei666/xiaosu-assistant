@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from dataclasses import replace
 from uuid import uuid4
 
@@ -150,6 +151,44 @@ def test_business_and_session_isolation(tmp_path):
                 agent.llm = llm
                 assert "编号" in await agent.answer(msg("他是谁？", user, room), echo)
                 assert llm.history[0] == []
+
+    asyncio.run(run())
+
+
+def test_admin_chat_stream_context_logs_and_new_conversation(tmp_path):
+    async def run():
+        app = app_at(tmp_path)
+        async with app.router.lifespan_context(app), httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as client:
+            async def new_room():
+                page = await client.get("/chat")
+                return re.search(r'data-room="([^"]+)"', page.text)[1]
+
+            room = await new_room()
+            llm = ScriptedLLM([
+                ("knowledge", {"query": "年假"}),
+                ("finish", {"action": "answer", "select_hits": True}),
+                ("finish", {"action": "ask_detail"}),
+                ("finish", {"action": "ask_employee"}),
+            ])
+            app.state.agent.llm = llm
+            payload = {"room": room, "question": "年假有几天？"}
+            denied = await client.post("/chat/turn", json=payload, headers={"Origin": "https://other.example"})
+            assert denied.status_code == 403
+            first = await client.post("/chat/turn", json=payload)
+            events = [json.loads(line) for line in first.text.splitlines()]
+            assert any(not event["done"] for event in events)
+            assert events[-1]["done"] and "/source/" in events[-1]["text"]
+            detail = await client.get("/logs", params={"selected": first.headers["X-Request-Id"]})
+            assert "网页管理员" in detail.text and "knowledge" in detail.text
+            payload["question"] = "再详细点"
+            await client.post("/chat/turn", json=payload)
+            assert llm.history[-1][-1]["上轮问题"] == "年假有几天？"
+            payload["room"] = await new_room()
+            await client.post("/chat/turn", json=payload)
+            assert llm.history[-1] == []
+            assert (await client.post("/chat/turn", json={**payload, "question": "  "})).status_code == 422
 
     asyncio.run(run())
 

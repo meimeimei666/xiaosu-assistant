@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}对话调试{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/chat/chat.css">{% endblock %}
+{% block content %}
+<section class="chat-shell">
+  <div class="heading chat-heading"><div><h1>对话调试</h1><p>使用当前知识库和模型，测试小苏的回答。</p></div>
+    <button type="button" id="reset" class="secondary" disabled>新对话</button></div>
+  <div class="panel chat-panel">
+    <div id="messages" role="region" aria-label="对话内容" tabindex="0">
+      <div id="welcome"><img src="/static/xiaosu-avatar.png" width="56" height="56" alt=""><h2>想问小苏什么？</h2>
+        <div class="suggestions"><button type="button">员工每年有几天年假？</button><button type="button">员工 001 是哪个部门的？</button></div>
+      </div>
+    </div>
+    <form id="composer" data-room="{{ room }}">
+      <label for="question">提问</label>
+      <textarea id="question" maxlength="4000" required rows="2" placeholder="输入问题，或继续追问…"></textarea>
+      <div class="chat-actions"><span id="progress" role="status"></span><button id="send" type="submit">发送</button></div>
+    </form>
+  </div>
+</section>
+<script src="/static/chat/chat.js" defer></script>
+{% endblock %}
