@@ -32,7 +32,7 @@ function Wait-ForMigrationUrl($job, $timeoutSeconds) {
             throw "本机迁移隧道启动失败。$output"
         }
         $output = Receive-Job -Job $job -Keep 2>&1 | Out-String
-        $match = [regex]::Match($output, "https://[a-z0-9-]+.loca.lt")
+        $match = [regex]::Match($output, "https://[a-z0-9-]+\.loca\.lt")
         if ($match.Success) {
             return $match.Value
         }
@@ -144,7 +144,7 @@ if not __import__("pathlib").Path("data/xiaosu.sqlite").is_file():
     while ((Get-Date) -lt $deadline) {
         try {
             $health = Invoke-WebRequest -UseBasicParsing -Uri "$serviceUrl/healthz" -TimeoutSec 15
-            if ($health.StatusCode -eq 200 -and $health.Content -match '"status"s*:s*"ok"') {
+            if ($health.StatusCode -eq 200 -and $health.Content -match '"status"\s*:\s*"ok"') {
                 $serviceReady = $true
                 break
             }

@@ -38,7 +38,7 @@ Blueprint 选择 Render 新加坡区域、Starter 常驻 Web 服务和 1 GB 持�
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.scriptsdeploy-windows.ps1
+.\scripts\deploy-windows.ps1
 ```
 
 `-SkipTests` 可在已经单独跑过完整测试时跳过自动测试。默认情况下不应跳过。
@@ -82,7 +82,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ## 成本、运行限制与回滚
 
-- Render 基础托管约约 7.25 美元/月，模型 API 用量另计；可变价以 Render 账单为准。
+- Render 服务和持久磁盘会持续计费，模型 API 用量另计。准确金额以创建页面和 Render 账单为准。
 - 临时 HTTPS 隧道仅服务于第一次迁移。稳定服务只依赖 Render 托管，不依赖开发电脑继续运行。
 - Render 单实例持久盘不能用作多实例共享数据库。升级架构前应先把 SQLite 迁移到托管 PostgreSQL 和对象存储。
 - 云端切换失败时，先停止 Render 服务或断开钉钉凭据，恢复本机服务。保留原本机 `data/xiaosu.sqlite` 不变，迁移包仅为快照。
