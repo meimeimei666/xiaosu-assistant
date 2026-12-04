@@ -20,6 +20,10 @@ bash scripts/start.sh
 
 配置模型后，打开后台导航的 **对话调试** 即可在浏览器提问。该页与钉钉共用问答服务，支持流式回答和连续追问。点击回答中的文档名可查看高亮原文，点击“查看本次日志”可核对该轮工具、模型和 Token 用量。“新对话”或刷新页面会开启独立会话，历史问题可在对话日志中查看。[本机备用对话页](http://127.0.0.1:8000/chat)
 
+### 云端部署
+
+仓库提供 Render Blueprint 和 Docker 配置。云端服务使用独立的 1 GB 持久磁盘保存 SQLite、上传文档和运行日志，单实例运行以避免多个进程同时写 SQLite。Render 持久磁盘和常驻服务需选用支持磁盘的付费实例，实际价格以服务创建页面为准。首次启动时，可通过一次性 HTTPS 迁移地址和令牌恢复本机数据。先在本机运行 `uv run python -m scripts.export_cloud_data`，再按 `render.yaml` 设置环境变量 `CLOUD_MIGRATION_URL`、`CLOUD_MIGRATION_TOKEN` 及模型、钉钉和管理员配置。迁移成功后清除一次性迁移变量。密码和 API Secret 仅保存在云平台环境变量中，不提交 `.env` 或迁移包。
+
 ### 配置模型与钉钉
 
 1. 复制 `.env.example` 为 `.env`。填写 `LLM_BASE_URL`、`LLM_API_KEY` 和逗号分隔的 `LLM_MODELS`。接口需兼容 Chat Completions 的函数调用、required tool choice 和流式输出。也可在后台“设置”填写 API 基础地址、模型 ID 和 API Key。“验证模型”用当前表单执行一次工具调用和一次流式生成；点击“保存并应用”后，新对话使用这组配置。后台保存的配置保存在本机 SQLite 数据库中，优先于环境变量。

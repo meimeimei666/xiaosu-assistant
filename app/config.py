@@ -19,6 +19,8 @@ class Config:
     card_key: str
     host: str
     port: int
+    data_dir: Path
+    log_dir: Path
 
     @classmethod
     def load(cls) -> "Config":
@@ -45,7 +47,11 @@ class Config:
                 "LLM_BASE_URL", values.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
             ).rstrip("/"),
             models,
-            values.get("PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/"),
+            (
+                values.get("PUBLIC_BASE_URL")
+                or values.get("RENDER_EXTERNAL_URL")
+                or "http://127.0.0.1:8000"
+            ).rstrip("/"),
             password,
             values.get("DINGTALK_CLIENT_ID", ""),
             values.get("DINGTALK_CLIENT_SECRET", ""),
@@ -53,4 +59,6 @@ class Config:
             values.get("DINGTALK_CARD_KEY", "content"),
             host,
             int(values.get("PORT", "8000")),
+            Path(values.get("DATA_DIR", root / "data")).expanduser(),
+            Path(values.get("LOG_DIR", root / "logs")).expanduser(),
         )

@@ -63,6 +63,8 @@ def app_at(tmp_path):
         replace(
             Config.load(),
             root=tmp_path,
+            data_dir=tmp_path / "data",
+            log_dir=tmp_path / "logs",
             client_id="",
             secret="",
             password="",

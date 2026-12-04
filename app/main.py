@@ -44,7 +44,7 @@ class WebQuestion(BaseModel):
 
 def create_app(cfg: Config | None = None) -> FastAPI:
     cfg = cfg or Config.load()
-    db = Database(cfg.root / "data/xiaosu.sqlite")
+    db = Database(cfg.data_dir / "xiaosu.sqlite")
     library = Library(db)
     token = secrets.token_urlsafe(32)
     heartbeat = {"at": 0.0, "connected": False}
@@ -71,9 +71,9 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         nonlocal worker
-        (cfg.root / "logs").mkdir(exist_ok=True)
+        cfg.log_dir.mkdir(parents=True, exist_ok=True)
         handler = RotatingFileHandler(
-            cfg.root / "logs/app.log", maxBytes=1024 * 1024, backupCount=2, encoding="utf-8"
+            cfg.log_dir / "app.log", maxBytes=1024 * 1024, backupCount=2, encoding="utf-8"
         )
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         log = logging.getLogger("xiaosu")
@@ -132,6 +132,10 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     def status(data: ConnectionState):
         heartbeat.update(at=time.monotonic(), connected=data.connected)
         return {"ok": True}
+
+    @app.get("/healthz")
+    def health():
+        return {"status": "ok"}
 
     def stream_turn(msg: Incoming):
         async def events():

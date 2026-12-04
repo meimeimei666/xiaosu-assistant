@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: xiaosu-assistant
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    disk:
+      name: xiaosu-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /var/data/data
+      - key: LOG_DIR
+        value: /var/data/logs
+      - key: LLM_BASE_URL
+        value: https://ark.cn-beijing.volces.com/api/v3
+      - key: LLM_MODELS
+        value: doubao-seed-2-1-lite-260915
+      - key: LLM_API_KEY
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DINGTALK_CLIENT_ID
+        sync: false
+      - key: DINGTALK_CLIENT_SECRET
+        sync: false
+      - key: DINGTALK_CARD_TEMPLATE_ID
+        value: 675cde2f-f526-40cb-b828-f5b2b57b8b77.schema
+      - key: DINGTALK_CARD_KEY
+        value: content
+      - key: CLOUD_MIGRATION_URL
+        sync: false
+      - key: CLOUD_MIGRATION_TOKEN
+        sync: false

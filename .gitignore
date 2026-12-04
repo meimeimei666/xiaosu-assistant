@@ -4,6 +4,7 @@
 !.env.example
 data/
 logs/
+cloud-migration/
 __pycache__/
 .pytest_cache/
 .playwright-cli/

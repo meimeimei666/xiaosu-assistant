@@ -150,7 +150,8 @@ class Handler(sdk.ChatbotHandler):
 
 async def run():
     cfg = Config.load()
-    logging.basicConfig(filename=cfg.root / "logs/im.log", level=logging.WARNING, encoding="utf-8")
+    cfg.log_dir.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=cfg.log_dir / "im.log", level=logging.WARNING, encoding="utf-8")
     logging.getLogger("xiaosu").setLevel(logging.INFO)
     logging.getLogger("httpx").disabled = True
     # The SDK's connection info log may include a temporary gateway ticket.

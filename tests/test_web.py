@@ -10,7 +10,15 @@ from app.main import create_app
 
 def test_protected_admin_and_versioned_public_source(tmp_path, monkeypatch):
     async def run():
-        cfg = replace(Config.load(), root=tmp_path, password="local-demo-only", client_id="", secret="")
+        cfg = replace(
+            Config.load(),
+            root=tmp_path,
+            data_dir=tmp_path / "data",
+            log_dir=tmp_path / "logs",
+            password="local-demo-only",
+            client_id="",
+            secret="",
+        )
         app = create_app(cfg)
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(
@@ -18,6 +26,9 @@ def test_protected_admin_and_versioned_public_source(tmp_path, monkeypatch):
             ) as client:
                 assert (await client.get("/logs")).status_code == 401
                 assert (await client.post("/internal/turn", json={})).status_code == 403
+                assert (await client.get("/healthz")).json() == {"status": "ok"}
+                assert app.state.db.path == tmp_path / "data" / "xiaosu.sqlite"
+                assert (tmp_path / "logs" / "app.log").exists()
                 client.auth = ("admin", cfg.password)
                 assert (
                     await client.post(
