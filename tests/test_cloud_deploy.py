@@ -30,6 +30,7 @@ def test_export_import_preserves_database_and_logs_without_old_public_url(monkey
     )
     database = Database(source.data_dir / "xiaosu.sqlite")
     database.set("public_base_url", "http://192.168.1.4:8010")
+    database.set("llm_api_key", "must-not-be-exported")
     database.set("model", "demo-model")
     with database.connect() as db:
         db.execute(
@@ -57,6 +58,7 @@ def test_export_import_preserves_database_and_logs_without_old_public_url(monkey
         assert db.execute("SELECT answer FROM turns WHERE id='turn-1'").fetchone()[0] == "10 天"
         assert db.execute("SELECT value FROM settings WHERE key='model'").fetchone()[0] == "demo-model"
         assert db.execute("SELECT 1 FROM settings WHERE key='public_base_url'").fetchone() is None
+        assert db.execute("SELECT 1 FROM settings WHERE key='llm_api_key'").fetchone() is None
 
     target = replace(
         source,

@@ -43,7 +43,9 @@ def import_data(archive_path: Path) -> dict[str, int]:
                 check = db.execute("PRAGMA integrity_check").fetchone()[0]
                 if check != "ok":
                     raise ValueError("迁移数据库校验失败")
-                db.execute("DELETE FROM settings WHERE key='public_base_url'")
+                db.execute(
+                    "DELETE FROM settings WHERE key IN ('public_base_url','llm_api_key')"
+                )
                 counts = {
                     table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                     for table in ("documents", "chunks", "turns")

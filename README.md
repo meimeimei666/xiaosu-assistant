@@ -4,6 +4,8 @@
 
 [观看 13 秒后台演示](docs/media/demo.mp4) · [手机原文预览](docs/media/source-mobile.png) · [AI 使用记录](AI_USAGE.md) · [项目自评](自评.md)
 
+[完整技术栈与 Windows 云端部署指南](DEPLOY_WINDOWS.md) · [Windows 一键部署脚本](scripts/deploy-windows.ps1)
+
 ![知识库后台实机截图](docs/media/knowledge.png)
 
 录像使用 Mock LLM 展示同名替换、原文高亮及对话日志。另在桌面钉钉私聊小苏询问“工龄满 12 年，年假有多少天？”，火山方舟结合演示手册回答“10 天”。卡片显示了一次中间更新，完成后保留正文，点击引用可打开并高亮对应段落。[钉钉实测截图](docs/media/dingtalk-card.png)
@@ -22,7 +24,7 @@ bash scripts/start.sh
 
 ### 云端部署
 
-仓库提供 Render Blueprint 和 Docker 配置。云端服务使用独立的 1 GB 持久磁盘保存 SQLite、上传文档和运行日志，单实例运行以避免多个进程同时写 SQLite。Render 持久磁盘和常驻服务需选用支持磁盘的付费实例，实际价格以服务创建页面为准。首次启动时，可通过一次性 HTTPS 迁移地址和令牌恢复本机数据。先在本机运行 `uv run python -m scripts.export_cloud_data`，再按 `render.yaml` 设置环境变量 `CLOUD_MIGRATION_URL`、`CLOUD_MIGRATION_TOKEN` 及模型、钉钉和管理员配置。迁移成功后清除一次性迁移变量。密码和 API Secret 仅保存在云平台环境变量中，不提交 `.env` 或迁移包。
+仓库提供 Render Blueprint 和 Docker 配置。云端服务使用独立的 1 GB 持久磁盘保存 SQLite、上传文档和运行日志，单实例运行以避免多个进程同时写 SQLite。Windows 可运行 `scripts/deploy-windows.ps1` 启动检查、备份迁移和 Render 部署向导。详细技术栈、费用和验收步骤见 [Windows 云端部署指南](DEPLOY_WINDOWS.md)。密码和 API Secret 仅保存在云平台环境变量中，不提交 `.env` 或迁移包。
 
 ### 配置模型与钉钉
 

@@ -24,7 +24,9 @@ def export_data(output: Path) -> dict[str, int]:
             sqlite3.connect(snapshot)
         ) as snapshot_db:
             source_db.backup(snapshot_db)
-            snapshot_db.execute("DELETE FROM settings WHERE key='public_base_url'")
+            snapshot_db.execute(
+                "DELETE FROM settings WHERE key IN ('public_base_url','llm_api_key')"
+            )
             snapshot_db.commit()
             counts = {
                 table: snapshot_db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
