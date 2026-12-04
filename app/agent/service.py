@@ -90,8 +90,7 @@ class Agent:
                     (msg.id, msg.user, msg.room, msg.question, state.model),
                 )
             try:
-                async with asyncio.timeout(55):
-                    answer = await self.respond(msg, state, emit)
+                answer = await asyncio.wait_for(self.respond(msg, state, emit), timeout=55)
             except ModelError as exc:
                 answer = str(exc)
                 state.outcome, state.error = "error", answer
