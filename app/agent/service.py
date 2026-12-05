@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from weakref import WeakValueDictionary
@@ -43,6 +44,7 @@ class Turn:
     usage_known: bool = True
     outcome: str = "answered"
     error: str = ""
+    timings: dict[str, float] = field(default_factory=dict)
 
     def count(self, tokens: int | None):
         if tokens is None:
@@ -75,6 +77,14 @@ class Agent:
             history.append({"上轮问题": row["question"], "已定位员工": employees})
         return history
 
+    @staticmethod
+    async def emit_updates(answer: str, emit: Emit, last_emit: float) -> float:
+        now = asyncio.get_running_loop().time()
+        if now - last_emit >= 0.16:
+            await emit(answer)
+            return now
+        return last_emit
+
     async def answer(self, msg: Incoming, emit: Emit) -> str:
         lock = self.locks.setdefault((msg.user, msg.room), asyncio.Lock())
         async with lock:
@@ -84,6 +94,7 @@ class Agent:
             if existing:
                 return existing[0]["answer"] or "之前的处理已中断，请重新提问。"
             state = Turn(self.db.setting("model", self.cfg.models[0]), self.llm)
+            started = time.perf_counter()
             with self.db.connect() as db:
                 db.execute(
                     "INSERT INTO turns(id,user,room,question,model) VALUES (?,?,?,?,?)",
@@ -110,11 +121,17 @@ class Agent:
                     ),
                 )
             log.info(
-                "request=%s outcome=%s tools=%s error=%s",
+                "request=%s outcome=%s tools=%s error=%s duration_ms=%d route_calls=%d route_ms=%d tool_ms=%d generation_ms=%d generation_ttfb_ms=%d",
                 msg.id,
                 state.outcome,
                 ",".join(t["name"] for t in state.trace),
                 state.error,
+                round((time.perf_counter() - started) * 1000),
+                int(state.timings.get("route_calls", 0)),
+                round(state.timings.get("route_ms", 0)),
+                round(state.timings.get("tool_ms", 0)),
+                round(state.timings.get("generation_ms", 0)),
+                round(state.timings.get("generation_ttfb_ms", 0)),
             )
             return answer
 
@@ -128,7 +145,12 @@ class Agent:
             },
         ]
         for _ in range(5):
+            route_started = time.perf_counter()
             reply, tokens = await state.llm.route(state.model, messages)
+            state.timings["route_ms"] = state.timings.get("route_ms", 0) + (
+                time.perf_counter() - route_started
+            ) * 1000
+            state.timings["route_calls"] = state.timings.get("route_calls", 0) + 1
             state.count(tokens)
             calls = reply.get("tool_calls") or []
             if not calls or len(calls) > 8:
@@ -148,7 +170,11 @@ class Agent:
                     elif name not in TOOLS:
                         raise ValueError("未知工具")
                     else:
+                        tool_started = time.perf_counter()
                         result = await self.tools.run(name, raw)
+                        state.timings["tool_ms"] = state.timings.get("tool_ms", 0) + (
+                            time.perf_counter() - tool_started
+                        ) * 1000
                 except (ValueError, ValidationError):
                     raw, result = {}, {"error": "参数无效，请修正或澄清问题"}
                 state.trace.append({"name": name, "args": raw, "result": result})
@@ -162,6 +188,18 @@ class Agent:
                         "content": json.dumps(result, ensure_ascii=False),
                     }
                 )
+                # Retrieval hits already provide validated evidence for the constrained answer step.
+                if name == "knowledge" and len(calls) == 1 and result.get("sources"):
+                    return await self.finish(
+                        Finish(
+                            action="answer",
+                            sources=[source["id"] for source in result["sources"]],
+                        ),
+                        state,
+                        msg.question,
+                        history,
+                        emit,
+                    )
         raise ModelError("查询步骤过多，请把问题拆开再试。")
 
     async def finish(self, choice: Finish, state: Turn, question: str, history: list, emit: Emit) -> str:
@@ -208,8 +246,13 @@ class Agent:
             re.findall(r"\d+(?:\.\d+)?", original + " " + question + " " + " ".join(state.facts))
         )
         answer, pending, usage = "", "", None
+        last_emit = asyncio.get_running_loop().time()
+        last_emitted_answer = ""
         fallback = False
+        stream_started = time.perf_counter()
         async for piece, count in state.llm.stream(state.model, messages):
+            if piece and "generation_ttfb_ms" not in state.timings:
+                state.timings["generation_ttfb_ms"] = (time.perf_counter() - stream_started) * 1000
             if count is not None:
                 usage = count
             if not piece or fallback:
@@ -223,8 +266,14 @@ class Agent:
                     fallback = True
                     break
                 answer += clause
-                await emit(answer)
+                next_emit = await self.emit_updates(answer, emit, last_emit)
+                if next_emit != last_emit:
+                    last_emit = next_emit
+                    last_emitted_answer = answer
         state.count(usage)
+        state.timings["generation_ms"] = state.timings.get("generation_ms", 0) + (
+            time.perf_counter() - stream_started
+        ) * 1000
         if fallback or not set(re.findall(r"\d+(?:\.\d+)?", pending)) <= numbers or "://" in pending:
             answer = original
             state.trace.append(
@@ -232,6 +281,8 @@ class Agent:
             )
         else:
             answer += pending
+            if answer and answer != last_emitted_answer:
+                await emit(answer)
         if not answer.strip():
             raise ModelError("模型返回了空回答，请稍后重试。")
         for source in refs:
@@ -267,15 +318,28 @@ class Agent:
             },
         ]
         answer, usage = prefix, None
+        last_emit = asyncio.get_running_loop().time()
+        last_emitted_answer = prefix
         if prefix:
             await emit(prefix)
+        stream_started = time.perf_counter()
         async for piece, count in state.llm.stream(state.model, messages):
+            if piece and "generation_ttfb_ms" not in state.timings:
+                state.timings["generation_ttfb_ms"] = (time.perf_counter() - stream_started) * 1000
             if count is not None:
                 usage = count
             if piece:
                 answer += piece
-                await emit(answer)
+                next_emit = await self.emit_updates(answer, emit, last_emit)
+                if next_emit != last_emit:
+                    last_emit = next_emit
+                    last_emitted_answer = answer
         state.count(usage)
+        state.timings["generation_ms"] = state.timings.get("generation_ms", 0) + (
+            time.perf_counter() - stream_started
+        ) * 1000
         if not answer.strip():
             raise ModelError("暂时无法生成回答，请稍后重试。")
+        if answer != last_emitted_answer:
+            await emit(answer)
         return answer

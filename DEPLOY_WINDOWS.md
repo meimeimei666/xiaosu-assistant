@@ -2,7 +2,9 @@
 
 ## 部署结果
 
-部署后，Render 托管 FastAPI 应用、钉钉 Stream 机器人和 Web 管理后台。SQLite、已上传文档索引、应用设置和运行日志保存在 Render 持久磁盘。应用以单实例运行，避免多个进程并发写入同一个 SQLite 文件。
+**当前在线 Demo** 部署在阿里云 ECS，使用 systemd 常驻运行，SQLite 与日志存放在服务器持久目录 `/var/data`。公开入口为 <http://116.62.247.218:8000/chat>，需要管理员测试账号，认证信息请向项目作者单独索取。当前演示仅使用虚构样例数据，公网 HTTP 尚未启用 TLS。
+
+本指南其余步骤描述的是可选的 **Render 持久磁盘部署方案**，Windows 脚本也会启动 Render 部署向导。它不会管理或更新当前阿里云实例。Render 托管 FastAPI 应用、钉钉 Stream 机器人和 Web 管理后台。SQLite、已上传文档索引、应用设置和运行日志保存在 Render 持久磁盘。应用以单实例运行，避免多个进程并发写入同一个 SQLite 文件。
 
 - 网页工作台：`https://<Render 服务名>.onrender.com/`
 - 对话调试：`https://<Render 服务名>.onrender.com/chat`
@@ -46,7 +48,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 向导会自动：
 
 1. 检查 uv、npx、`.env`、本地数据库、Git 分支及远程提交状态。
-2. 执行 21 项自动测试。
+2. 执行 22 项自动测试。
 3. 生成仅含 SQLite、日志和统计清单的迁移 ZIP。包不含 `.env` 或任何 API Secret。
 4. 生成一次性迁移令牌和独立的云端管理员口令，在本机回环地址启动受令牌保护的临时文件服务，再通过 HTTPS 临时隧道提供给云端。
 5. 打开 Render Blueprint 页面。你需要登录 Render、核对最终价格、确认磁盘和服务创建，并将本机 `.env` 中三个密钥填进 Render 的安全环境变量表单。
@@ -90,4 +92,4 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ## 完成状态与可复现验证
 
-本项目已验证 Docker 镜像构建、本机 Docker 持久卷写入和容器健康检查。迁移包往返测试与完整 21 项 pytest 通过。**Render 服务创建和真实云端迁移仍需在账户持有人确认费用并登录 Render 后完成**。
+本项目已验证 Docker 镜像构建、本机 Docker 持久卷写入和容器健康检查。22 项 pytest 通过。阿里云 ECS 上的 systemd 服务、持久目录、公网健康检查和网页年假问答已经实测。**Render 服务创建和 Render 专属迁移仍需在账户持有人确认费用并登录 Render 后完成**。

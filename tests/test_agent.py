@@ -19,8 +19,10 @@ class ScriptedLLM:
         self.steps = iter(steps)
         self.history = []
         self.evidence = []
+        self.route_calls = 0
 
     async def route(self, model, messages):
+        self.route_calls += 1
         self.history.append(json.loads(messages[1]["content"])["历史"])
         name, args = next(self.steps)
         if name == "finish" and args.pop("select_hits", False):
@@ -34,6 +36,9 @@ class ScriptedLLM:
         return {"tool_calls": [call]}, 7
 
     async def stream(self, model, messages):
+        if not self.evidence:
+            evidence = json.loads(messages[-1]["content"])["本轮原文"]
+            self.evidence = [{"body": source["原文"]} for source in evidence]
         assert self.evidence[0]["body"] in messages[-1]["content"]
         yield "依据手册，", None
         yield self.evidence[0]["body"], 3
@@ -98,7 +103,8 @@ def test_retrieval_followup_delete_refusal(tmp_path):
 
             question = msg("员工每年有几天年假？")
             first = await agent.answer(question, collect)
-            assert len(pieces) >= 2 and "5 天" in first and "#p-" in first
+            assert agent.llm.route_calls == 1
+            assert pieces and "5 天" in first and "#p-" in first
             assert all(after.startswith(before) for before, after in zip(pieces, pieces[1:]))
             assert await agent.answer(question, echo) == first
             lib.put("员工手册.md", "# 年假\n所有员工年假为 18 天。".encode())
@@ -127,7 +133,7 @@ def test_retrieval_followup_delete_refusal(tmp_path):
             )
             assert await agent.answer(msg("再说一次"), echo) == MISSING
             assert all("18 天" not in json.dumps(h, ensure_ascii=False) for h in agent.llm.history)
-            assert db.rows("SELECT tokens FROM turns WHERE id=?", (question.id,))[0]["tokens"] == 17
+            assert db.rows("SELECT tokens FROM turns WHERE id=?", (question.id,))[0]["tokens"] == 10
 
     asyncio.run(run())
 
@@ -170,7 +176,6 @@ def test_admin_chat_stream_context_logs_and_new_conversation(tmp_path):
             room = await new_room()
             llm = ScriptedLLM([
                 ("knowledge", {"query": "年假"}),
-                ("finish", {"action": "answer", "select_hits": True}),
                 ("finish", {"action": "ask_detail"}),
                 ("finish", {"action": "ask_employee"}),
             ])
@@ -304,6 +309,25 @@ def test_model_retries_rate_limit_then_streams():
             model = Model(client, "test-value", "https://fake.example")
             assert [v async for v in model.stream("test", [])] == [("片段", None), ("", 6)]
             assert len(tries) == 2
+
+    asyncio.run(run())
+
+
+def test_doubao_seed_stream_disables_thinking():
+    async def run():
+        requests = []
+
+        def fake(request):
+            requests.append(json.loads(request.content))
+            return httpx.Response(
+                200,
+                text='data: {"choices":[{"delta":{"content":"回答"}}]}\n\ndata: [DONE]\n',
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as client:
+            model = Model(client, "test-value", "https://fake.example")
+            assert [piece async for piece, _ in model.stream("Doubao-Seed-2.1-lite", [])] == ["回答"]
+            assert requests[0]["thinking"] == {"type": "disabled"}
 
     asyncio.run(run())
 

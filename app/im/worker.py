@@ -41,9 +41,13 @@ class Handler(sdk.ChatbotHandler):
     async def deliver(self, msg, req: str):
         card = AICardReplier(self.dingtalk_client, msg)
         key = self.cfg.card_key
-        updates = 0
         instance = ""
         text = "服务暂时无法连接，请稍后再试。"
+        async with httpx.AsyncClient(timeout=8) as remote:
+            await self._deliver(msg, req, card, key, instance, text, remote)
+
+    async def _deliver(self, msg, req: str, card, key: str, instance: str, text: str, remote):
+        updates = 0
         try:
             if self.cfg.template:
                 try:
@@ -67,9 +71,9 @@ class Handler(sdk.ChatbotHandler):
                         event = json.loads(line)
                         if event["done"]:
                             text = event["text"]
-                        elif instance and time.monotonic() - last >= 0.55:
+                        elif instance and time.monotonic() - last >= 0.25:
                             try:
-                                await self.update(instance, event["text"], False)
+                                await self.update(instance, event["text"], False, remote)
                                 updates += 1
                                 last = time.monotonic()
                             except httpx.HTTPError:
@@ -93,16 +97,15 @@ class Handler(sdk.ChatbotHandler):
         try:
             if instance:
                 try:
-                    await self.update(instance, text, True)
+                    await self.update(instance, text, True, remote)
                 except Exception:
                     instance = ""
             if not instance:
                 payload = {"msgtype": "markdown", "markdown": {"title": "小苏", "text": text}}
-                async with httpx.AsyncClient(timeout=8) as remote:
-                    reply = await remote.post(msg.session_webhook, json=payload)
-                    reply.raise_for_status()
-                    if reply.json().get("errcode", 0) != 0:
-                        raise RuntimeError("markdown delivery failed")
+                reply = await remote.post(msg.session_webhook, json=payload)
+                reply.raise_for_status()
+                if reply.json().get("errcode", 0) != 0:
+                    raise RuntimeError("markdown delivery failed")
             self.sent[req] = True
             logging.getLogger("xiaosu").info(
                 "delivered request=%s via=%s partial_updates=%s",
@@ -115,15 +118,21 @@ class Handler(sdk.ChatbotHandler):
         finally:
             self.active.discard(req)
 
-    async def update(self, instance: str, text: str, finished: bool):
+    async def update(self, instance: str, text: str, finished: bool, remote=None):
         # SDK streaming() swallows HTTP errors; inspect the response so Markdown fallback can run.
         token = await asyncio.to_thread(self.dingtalk_client.get_access_token)
         if not token:
             raise httpx.RequestError("钉钉认证失败")
         headers = {"x-acs-dingtalk-access-token": token}
-        async with httpx.AsyncClient(timeout=5, headers=headers) as remote:
+        if remote is None:
+            remote = httpx.AsyncClient(timeout=5, headers=headers)
+            close_remote = True
+        else:
+            close_remote = False
+        try:
             resp = await remote.put(
                 "https://api.dingtalk.com/v1.0/card/streaming",
+                headers=headers,
                 json={
                     "outTrackId": instance,
                     "guid": uuid4().hex,
@@ -143,9 +152,13 @@ class Handler(sdk.ChatbotHandler):
                     fields["copy_content"] = text
                 resp = await remote.put(
                     "https://api.dingtalk.com/v1.0/card/instances",
+                    headers=headers,
                     json={"outTrackId": instance, "cardData": {"cardParamMap": fields}},
                 )
                 resp.raise_for_status()
+        finally:
+            if close_remote:
+                await remote.aclose()
 
 
 async def run():

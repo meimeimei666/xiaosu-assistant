@@ -114,13 +114,16 @@ class Model:
         return "模型连接、工具调用和流式输出均正常。"
 
     async def stream(self, model: str, messages: list[dict]) -> AsyncIterator[tuple[str, int | None]]:
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        if "doubao-seed" in model.casefold():
+            payload["thinking"] = {"type": "disabled"}
         response = await self.request(
-            {
-                "model": model,
-                "messages": messages,
-                "stream": True,
-                "stream_options": {"include_usage": True},
-            },
+            payload,
             stream=True,
         )
         try:
